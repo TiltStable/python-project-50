@@ -22,7 +22,33 @@ cd python-project-50
 
 ## Использование
 
-<!-- Добавьте примеры запуска и запись asciinema — именно это смотрит работодатель -->
+```bash
+gendiff filepath1.json filepath2.json
+```
+
+Пример вывода:
+
+```text
+{
+  - follow: false
+    host: hexlet.io
+  - proxy: 123.234.53.22
+  - timeout: 50
+  + timeout: 20
+  + verbose: true
+}
+```
+
+Пакет можно использовать и как библиотеку:
+
+```python
+from gendiff import generate_diff
+
+diff = generate_diff(file_path1, file_path2)
+print(diff)
+```
+
+<!-- TODO: добавить запись asciinema с примером работы пакета -->
 
 ---
 

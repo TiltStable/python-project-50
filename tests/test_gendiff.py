@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from gendiff import generate_diff
 from gendiff.scripts.gendiff import main, read_json
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -48,6 +49,38 @@ EXPECTED_HELP = (
     else EXPECTED_HELP_PRE_313
 )
 
+# Byte-exact tripwires for the flat diff format from the course sample:
+# keys sorted alphabetically, "  - " / "  + " / "    " markers, values
+# rendered JSON-style (lowercase booleans, strings without quotes), and
+# the changed pair kept adjacent with the first file's line on top.
+EXPECTED_DIFF = """\
+{
+  - follow: false
+    host: hexlet.io
+  - proxy: 123.234.53.22
+  - timeout: 50
+  + timeout: 20
+  + verbose: true
+}"""
+
+EXPECTED_DIFF_SWAPPED = """\
+{
+  + follow: false
+    host: hexlet.io
+  + proxy: 123.234.53.22
+  - timeout: 20
+  + timeout: 50
+  - verbose: true
+}"""
+
+EXPECTED_DIFF_SAME = """\
+{
+    follow: false
+    host: hexlet.io
+    proxy: 123.234.53.22
+    timeout: 50
+}"""
+
 
 def run_main(monkeypatch, capsys, *argv):
     monkeypatch.setattr(sys, "argv", ["gendiff", *argv])
@@ -74,19 +107,21 @@ def test_format_long_flag_is_accepted(monkeypatch, capsys):
     monkeypatch.setattr(
         sys, "argv", ["gendiff", "--format", "stylish", first, second]
     )
-    main()  # must read and parse both files without errors
+    main()  # must read, parse and print the diff
     captured = capsys.readouterr()
-    assert captured.out == ""
+    assert captured.out == EXPECTED_DIFF + "\n"
     assert captured.err == ""
 
 
 def test_format_short_flag_is_accepted(monkeypatch, capsys):
     first = str(FIXTURES_DIR / "file1.json")
     second = str(FIXTURES_DIR / "file2.json")
-    monkeypatch.setattr(sys, "argv", ["gendiff", "-f", "plain", first, second])
+    monkeypatch.setattr(
+        sys, "argv", ["gendiff", "-f", "plain", first, second]
+    )
     main()
     captured = capsys.readouterr()
-    assert captured.out == ""
+    assert captured.out == EXPECTED_DIFF + "\n"
     assert captured.err == ""
 
 
@@ -117,6 +152,23 @@ def test_unknown_option_fails_with_usage_error(monkeypatch, capsys):
 )
 def test_read_json_parses_config(fixture_name, expected):
     assert read_json(str(FIXTURES_DIR / fixture_name)) == expected
+
+
+def test_generate_diff_flat_files():
+    first = str(FIXTURES_DIR / "file1.json")
+    second = str(FIXTURES_DIR / "file2.json")
+    assert generate_diff(first, second) == EXPECTED_DIFF
+
+
+def test_generate_diff_swapped_files():
+    first = str(FIXTURES_DIR / "file2.json")
+    second = str(FIXTURES_DIR / "file1.json")
+    assert generate_diff(first, second) == EXPECTED_DIFF_SWAPPED
+
+
+def test_generate_diff_identical_files():
+    path = str(FIXTURES_DIR / "file1.json")
+    assert generate_diff(path, path) == EXPECTED_DIFF_SAME
 
 
 def test_main_fails_loud_on_missing_file(monkeypatch):
