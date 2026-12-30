@@ -1,9 +1,12 @@
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-from gendiff.scripts.gendiff import main
+from gendiff.scripts.gendiff import main, read_json
+
+FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
 # Byte-exact tripwires against stock argparse output. Python 3.13 changed
 # the rendering of options with a metavar: "-f, --format FORMAT" (short,
@@ -66,19 +69,21 @@ def test_help_long_flag(monkeypatch, capsys):
 
 
 def test_format_long_flag_is_accepted(monkeypatch, capsys):
+    first = str(FIXTURES_DIR / "file1.json")
+    second = str(FIXTURES_DIR / "file2.json")
     monkeypatch.setattr(
-        sys, "argv", ["gendiff", "--format", "stylish", "a.json", "b.json"]
+        sys, "argv", ["gendiff", "--format", "stylish", first, second]
     )
-    main()  # must parse without SystemExit
+    main()  # must read and parse both files without errors
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == ""
 
 
 def test_format_short_flag_is_accepted(monkeypatch, capsys):
-    monkeypatch.setattr(
-        sys, "argv", ["gendiff", "-f", "plain", "a.json", "b.json"]
-    )
+    first = str(FIXTURES_DIR / "file1.json")
+    second = str(FIXTURES_DIR / "file2.json")
+    monkeypatch.setattr(sys, "argv", ["gendiff", "-f", "plain", first, second])
     main()
     captured = capsys.readouterr()
     assert captured.out == ""
@@ -90,6 +95,38 @@ def test_unknown_option_fails_with_usage_error(monkeypatch, capsys):
     # option, not the missing-required-arguments path
     code, _ = run_main(monkeypatch, capsys, "--nope", "a.json", "b.json")
     assert code == 2
+
+
+@pytest.mark.parametrize(
+    "fixture_name, expected",
+    [
+        (
+            "file1.json",
+            {
+                "host": "hexlet.io",
+                "timeout": 50,
+                "proxy": "123.234.53.22",
+                "follow": False,
+            },
+        ),
+        (
+            "file2.json",
+            {"timeout": 20, "verbose": True, "host": "hexlet.io"},
+        ),
+    ],
+)
+def test_read_json_parses_config(fixture_name, expected):
+    assert read_json(str(FIXTURES_DIR / fixture_name)) == expected
+
+
+def test_main_fails_loud_on_missing_file(monkeypatch):
+    # course contract: files are assumed present, so a missing file must
+    # crash loudly instead of being silently skipped
+    missing = str(FIXTURES_DIR / "missing.json")
+    second = str(FIXTURES_DIR / "file2.json")
+    monkeypatch.setattr(sys, "argv", ["gendiff", missing, second])
+    with pytest.raises(FileNotFoundError):
+        main()
 
 
 def test_module_import_is_silent():
