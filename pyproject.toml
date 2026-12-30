@@ -1,0 +1,22 @@
+[project]
+name = "gendiff"
+version = "0.1.0"
+description = "Compares two configuration files and shows a difference."
+readme = "README.md"
+authors = [
+    { name = "Nikita", email = "aleksandrsuvorov1729@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = []
+
+[project.scripts]
+gendiff = "gendiff.scripts.gendiff:main"
+
+[build-system]
+requires = ["uv_build>=0.11.30,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
