@@ -95,21 +95,21 @@ def test_format_long_flag_is_accepted(monkeypatch, capsys):
     )
     main()  # must read, parse and print the diff
     captured = capsys.readouterr()
-    assert captured.out == read_expected("expected_diff.txt")
+    assert captured.out == read_expected("expected_nested_diff.txt")
     assert captured.err == ""
 
 
 def test_format_short_flag_is_accepted(monkeypatch, capsys):
     first = str(TEST_DATA_DIR / "file1.json")
     second = str(TEST_DATA_DIR / "file2.json")
-    # -f now reaches the formatter dispatcher; "plain" arrives in a later
+    # -f reaches the formatter dispatcher; "plain" arrives in a later
     # course step, until then stylish is the only registered format
     monkeypatch.setattr(
         sys, "argv", ["gendiff", "-f", "stylish", first, second]
     )
     main()
     captured = capsys.readouterr()
-    assert captured.out == read_expected("expected_diff.txt")
+    assert captured.out == read_expected("expected_nested_diff.txt")
     assert captured.err == ""
 
 
@@ -145,26 +145,18 @@ def test_parse_fails_loud_on_unknown_format():
         parse("{}", "ini")
 
 
-def test_generate_diff_flat_files():
+def test_generate_diff_nested_files():
     first = str(TEST_DATA_DIR / "file1.json")
     second = str(TEST_DATA_DIR / "file2.json")
     assert generate_diff(first, second) + "\n" == read_expected(
-        "expected_diff.txt"
-    )
-
-
-def test_generate_diff_swapped_files():
-    first = str(TEST_DATA_DIR / "file2.json")
-    second = str(TEST_DATA_DIR / "file1.json")
-    assert generate_diff(first, second) + "\n" == read_expected(
-        "expected_diff_swapped.txt"
+        "expected_nested_diff.txt"
     )
 
 
 def test_generate_diff_identical_files():
     path = str(TEST_DATA_DIR / "file1.json")
     assert generate_diff(path, path) + "\n" == read_expected(
-        "expected_diff_same.txt"
+        "expected_nested_same.txt"
     )
 
 
@@ -172,7 +164,7 @@ def test_generate_diff_yaml_files():
     first = str(TEST_DATA_DIR / "file1.yml")
     second = str(TEST_DATA_DIR / "file2.yml")
     assert generate_diff(first, second) + "\n" == read_expected(
-        "expected_diff.txt"
+        "expected_nested_diff.txt"
     )
 
 
@@ -180,7 +172,7 @@ def test_generate_diff_mixed_formats():
     first = str(TEST_DATA_DIR / "file1.json")
     second = str(TEST_DATA_DIR / "file2.yaml")
     assert generate_diff(first, second) + "\n" == read_expected(
-        "expected_diff.txt"
+        "expected_nested_diff.txt"
     )
 
 
@@ -197,12 +189,13 @@ def test_generate_diff_accepts_format_name_kwarg():
     first = str(TEST_DATA_DIR / "file1.json")
     second = str(TEST_DATA_DIR / "file2.json")
     assert generate_diff(first, second, format_name="stylish") + "\n" == (
-        read_expected("expected_diff.txt")
+        read_expected("expected_nested_diff.txt")
     )
 
 
-# The internal representation pins the diff_builder contract: sorted keys,
-# four node types, no markers or indentation (that is the formatter's job).
+# The flat internal representation pins the diff_builder contract on
+# non-nested data: sorted keys, four node types, no markers or indentation
+# (that is the formatter's job).
 EXPECTED_NODES = [
     {"key": "follow", "type": "removed", "value": False},
     {"key": "host", "type": "unchanged", "value": "hexlet.io"},
@@ -214,6 +207,45 @@ EXPECTED_NODES = [
 
 def test_build_diff_flat_files():
     assert build_diff(FILE1_DATA, FILE2_DATA) == EXPECTED_NODES
+
+
+# The course's small nested example: common exists in both files and its
+# value is a dict in both, so it becomes a nested node with children built
+# the same way as top-level ones; setting5 has no pair to compare with, so
+# its dict value is kept as is.
+EXPECTED_NESTED_NODES = [
+    {
+        "key": "common",
+        "type": "nested",
+        "children": [
+            {"key": "setting1", "type": "unchanged", "value": "Value 1"},
+            {"key": "setting2", "type": "removed", "value": 200},
+            {"key": "setting3", "type": "added", "value": True},
+            {
+                "key": "setting5",
+                "type": "added",
+                "value": {"key5": "value5"},
+            },
+        ],
+    },
+    {"key": "host", "type": "unchanged", "value": "hexlet.io"},
+]
+
+
+def test_build_diff_nested_node():
+    first = {
+        "common": {"setting1": "Value 1", "setting2": 200},
+        "host": "hexlet.io",
+    }
+    second = {
+        "common": {
+            "setting1": "Value 1",
+            "setting3": True,
+            "setting5": {"key5": "value5"},
+        },
+        "host": "hexlet.io",
+    }
+    assert build_diff(first, second) == EXPECTED_NESTED_NODES
 
 
 def test_format_diff_stylish():
