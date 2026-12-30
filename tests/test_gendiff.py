@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 
 from gendiff import generate_diff
-from gendiff.scripts.gendiff import main, read_json
+from gendiff.parsers import parse
+from gendiff.scripts.gendiff import main
 
 TEST_DATA_DIR = Path(__file__).parent / "test_data"
 
@@ -108,25 +109,27 @@ def test_unknown_option_fails_with_usage_error(monkeypatch, capsys):
 
 
 @pytest.mark.parametrize(
-    "fixture_name, expected",
+    "content, data_format, expected",
     [
         (
-            "file1.json",
-            {
-                "host": "hexlet.io",
-                "timeout": 50,
-                "proxy": "123.234.53.22",
-                "follow": False,
-            },
+            '{"host": "hexlet.io", "follow": false}',
+            "json",
+            {"host": "hexlet.io", "follow": False},
         ),
         (
-            "file2.json",
-            {"timeout": 20, "verbose": True, "host": "hexlet.io"},
+            "host: hexlet.io\nfollow: false\n",
+            "yaml",
+            {"host": "hexlet.io", "follow": False},
         ),
     ],
 )
-def test_read_json_parses_config(fixture_name, expected):
-    assert read_json(str(TEST_DATA_DIR / fixture_name)) == expected
+def test_parse_returns_data(content, data_format, expected):
+    assert parse(content, data_format) == expected
+
+
+def test_parse_fails_loud_on_unknown_format():
+    with pytest.raises(ValueError):
+        parse("{}", "ini")
 
 
 def test_generate_diff_flat_files():
@@ -150,6 +153,31 @@ def test_generate_diff_identical_files():
     assert generate_diff(path, path) + "\n" == read_expected(
         "expected_diff_same.txt"
     )
+
+
+def test_generate_diff_yaml_files():
+    first = str(TEST_DATA_DIR / "file1.yml")
+    second = str(TEST_DATA_DIR / "file2.yml")
+    assert generate_diff(first, second) + "\n" == read_expected(
+        "expected_diff.txt"
+    )
+
+
+def test_generate_diff_mixed_formats():
+    first = str(TEST_DATA_DIR / "file1.json")
+    second = str(TEST_DATA_DIR / "file2.yaml")
+    assert generate_diff(first, second) + "\n" == read_expected(
+        "expected_diff.txt"
+    )
+
+
+def test_generate_diff_fails_loud_on_unknown_extension():
+    # the format is detected from the extension; unknown ones must crash
+    # loudly instead of being guessed
+    first = str(TEST_DATA_DIR / "file1.txt")
+    second = str(TEST_DATA_DIR / "file2.json")
+    with pytest.raises(ValueError):
+        generate_diff(first, second)
 
 
 def test_main_fails_loud_on_missing_file(monkeypatch):

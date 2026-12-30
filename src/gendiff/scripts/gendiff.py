@@ -1,10 +1,25 @@
 import argparse
-import json
+from pathlib import Path
+
+from gendiff.parsers import parse
+
+EXTENSION_FORMATS = {
+    "json": "json",
+    "yml": "yaml",
+    "yaml": "yaml",
+}
 
 
-def read_json(path: str) -> dict:
-    with open(path, encoding="utf-8") as file:
-        return json.load(file)
+def read_file(path: str) -> str:
+    return Path(path).read_text(encoding="utf-8")
+
+
+def detect_format(path: str) -> str:
+    extension = Path(path).suffix.removeprefix(".").lower()
+    data_format = EXTENSION_FORMATS.get(extension)
+    if data_format is None:
+        raise ValueError(f"Unsupported file extension: '{extension}'")
+    return data_format
 
 
 def to_str(value: object) -> str:
@@ -32,8 +47,8 @@ def build_diff_lines(first: dict, second: dict) -> list[str]:
 
 
 def generate_diff(first_path: str, second_path: str) -> str:
-    first = read_json(first_path)
-    second = read_json(second_path)
+    first = parse(read_file(first_path), detect_format(first_path))
+    second = parse(read_file(second_path), detect_format(second_path))
     lines = build_diff_lines(first, second)
     return "\n".join(["{", *lines, "}"])
 
