@@ -1,6 +1,8 @@
 import argparse
 from pathlib import Path
 
+from gendiff.diff_builder import build_diff
+from gendiff.formatters import format_diff
 from gendiff.parsers import parse
 
 EXTENSION_FORMATS = {
@@ -22,35 +24,13 @@ def detect_format(path: str) -> str:
     return data_format
 
 
-def to_str(value: object) -> str:
-    # JSON-style rendering: booleans lowercase, everything else via str()
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    return str(value)
-
-
-def build_diff_lines(first: dict, second: dict) -> list[str]:
-    lines = []
-    for key in sorted(first.keys() | second.keys()):
-        if key not in second:
-            lines.append(f"  - {key}: {to_str(first[key])}")
-        elif key not in first:
-            lines.append(f"  + {key}: {to_str(second[key])}")
-        elif first[key] == second[key]:
-            lines.append(f"    {key}: {to_str(first[key])}")
-        else:
-            lines.extend([
-                f"  - {key}: {to_str(first[key])}",
-                f"  + {key}: {to_str(second[key])}",
-            ])
-    return lines
-
-
-def generate_diff(first_path: str, second_path: str) -> str:
+def generate_diff(
+    first_path: str, second_path: str, format_name: str = "stylish"
+) -> str:
     first = parse(read_file(first_path), detect_format(first_path))
     second = parse(read_file(second_path), detect_format(second_path))
-    lines = build_diff_lines(first, second)
-    return "\n".join(["{", *lines, "}"])
+    diff = build_diff(first, second)
+    return format_diff(diff, format_name)
 
 
 def main() -> None:
@@ -60,9 +40,18 @@ def main() -> None:
     )
     parser.add_argument("first_file")
     parser.add_argument("second_file")
-    parser.add_argument("-f", "--format", help="set format of output")
+    parser.add_argument(
+        "-f",
+        "--format",
+        help="set format of output",
+        default="stylish",
+    )
     args = parser.parse_args()
-    print(generate_diff(args.first_file, args.second_file))
+    print(
+        generate_diff(
+            args.first_file, args.second_file, format_name=args.format
+        )
+    )
 
 
 if __name__ == "__main__":

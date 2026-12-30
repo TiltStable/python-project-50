@@ -5,10 +5,20 @@ from pathlib import Path
 import pytest
 
 from gendiff import generate_diff
+from gendiff.diff_builder import build_diff
+from gendiff.formatters import format_diff
 from gendiff.parsers import parse
 from gendiff.scripts.gendiff import main
 
 TEST_DATA_DIR = Path(__file__).parent / "test_data"
+
+FILE1_DATA = {
+    "host": "hexlet.io",
+    "timeout": 50,
+    "proxy": "123.234.53.22",
+    "follow": False,
+}
+FILE2_DATA = {"timeout": 20, "verbose": True, "host": "hexlet.io"}
 
 
 def read_expected(name: str) -> str:
@@ -92,8 +102,10 @@ def test_format_long_flag_is_accepted(monkeypatch, capsys):
 def test_format_short_flag_is_accepted(monkeypatch, capsys):
     first = str(TEST_DATA_DIR / "file1.json")
     second = str(TEST_DATA_DIR / "file2.json")
+    # -f now reaches the formatter dispatcher; "plain" arrives in a later
+    # course step, until then stylish is the only registered format
     monkeypatch.setattr(
-        sys, "argv", ["gendiff", "-f", "plain", first, second]
+        sys, "argv", ["gendiff", "-f", "stylish", first, second]
     )
     main()
     captured = capsys.readouterr()
@@ -112,9 +124,10 @@ def test_unknown_option_fails_with_usage_error(monkeypatch, capsys):
     "content, data_format, expected",
     [
         (
-            '{"host": "hexlet.io", "follow": false}',
+            '{"host": "hexlet.io", "timeout": 50,'
+            ' "proxy": "123.234.53.22", "follow": false}',
             "json",
-            {"host": "hexlet.io", "follow": False},
+            FILE1_DATA,
         ),
         (
             "host: hexlet.io\nfollow: false\n",
@@ -178,6 +191,56 @@ def test_generate_diff_fails_loud_on_unknown_extension():
     second = str(TEST_DATA_DIR / "file2.json")
     with pytest.raises(ValueError):
         generate_diff(first, second)
+
+
+def test_generate_diff_accepts_format_name_kwarg():
+    first = str(TEST_DATA_DIR / "file1.json")
+    second = str(TEST_DATA_DIR / "file2.json")
+    assert generate_diff(first, second, format_name="stylish") + "\n" == (
+        read_expected("expected_diff.txt")
+    )
+
+
+# The internal representation pins the diff_builder contract: sorted keys,
+# four node types, no markers or indentation (that is the formatter's job).
+EXPECTED_NODES = [
+    {"key": "follow", "type": "removed", "value": False},
+    {"key": "host", "type": "unchanged", "value": "hexlet.io"},
+    {"key": "proxy", "type": "removed", "value": "123.234.53.22"},
+    {"key": "timeout", "type": "changed", "old_value": 50, "new_value": 20},
+    {"key": "verbose", "type": "added", "value": True},
+]
+
+
+def test_build_diff_flat_files():
+    assert build_diff(FILE1_DATA, FILE2_DATA) == EXPECTED_NODES
+
+
+def test_format_diff_stylish():
+    diff = build_diff(FILE1_DATA, FILE2_DATA)
+    assert format_diff(diff, "stylish") + "\n" == read_expected(
+        "expected_diff.txt"
+    )
+
+
+def test_format_diff_unknown_format_fails_loud():
+    diff = build_diff(FILE1_DATA, FILE2_DATA)
+    with pytest.raises(ValueError):
+        format_diff(diff, "nope")
+
+
+def test_main_fails_loud_on_unknown_format(monkeypatch):
+    # pins the CLI pass-through: -f must reach the formatter dispatcher
+    # (a regression to silently ignoring the flag would keep the output
+    # identical thanks to the stylish default, so this test is the only
+    # guard for it)
+    first = str(TEST_DATA_DIR / "file1.json")
+    second = str(TEST_DATA_DIR / "file2.json")
+    monkeypatch.setattr(
+        sys, "argv", ["gendiff", "-f", "nope", first, second]
+    )
+    with pytest.raises(ValueError):
+        main()
 
 
 def test_main_fails_loud_on_missing_file(monkeypatch):
