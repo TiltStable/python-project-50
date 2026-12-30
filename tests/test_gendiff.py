@@ -7,7 +7,14 @@ import pytest
 from gendiff import generate_diff
 from gendiff.scripts.gendiff import main, read_json
 
-FIXTURES_DIR = Path(__file__).parent / "fixtures"
+TEST_DATA_DIR = Path(__file__).parent / "test_data"
+
+
+def read_expected(name: str) -> str:
+    # test data files end with a newline; generate_diff returns the same
+    # text without the trailing one
+    return (TEST_DATA_DIR / name).read_text(encoding="utf-8")
+
 
 # Byte-exact tripwires against stock argparse output. Python 3.13 changed
 # the rendering of options with a metavar: "-f, --format FORMAT" (short,
@@ -49,38 +56,6 @@ EXPECTED_HELP = (
     else EXPECTED_HELP_PRE_313
 )
 
-# Byte-exact tripwires for the flat diff format from the course sample:
-# keys sorted alphabetically, "  - " / "  + " / "    " markers, values
-# rendered JSON-style (lowercase booleans, strings without quotes), and
-# the changed pair kept adjacent with the first file's line on top.
-EXPECTED_DIFF = """\
-{
-  - follow: false
-    host: hexlet.io
-  - proxy: 123.234.53.22
-  - timeout: 50
-  + timeout: 20
-  + verbose: true
-}"""
-
-EXPECTED_DIFF_SWAPPED = """\
-{
-  + follow: false
-    host: hexlet.io
-  + proxy: 123.234.53.22
-  - timeout: 20
-  + timeout: 50
-  - verbose: true
-}"""
-
-EXPECTED_DIFF_SAME = """\
-{
-    follow: false
-    host: hexlet.io
-    proxy: 123.234.53.22
-    timeout: 50
-}"""
-
 
 def run_main(monkeypatch, capsys, *argv):
     monkeypatch.setattr(sys, "argv", ["gendiff", *argv])
@@ -102,26 +77,26 @@ def test_help_long_flag(monkeypatch, capsys):
 
 
 def test_format_long_flag_is_accepted(monkeypatch, capsys):
-    first = str(FIXTURES_DIR / "file1.json")
-    second = str(FIXTURES_DIR / "file2.json")
+    first = str(TEST_DATA_DIR / "file1.json")
+    second = str(TEST_DATA_DIR / "file2.json")
     monkeypatch.setattr(
         sys, "argv", ["gendiff", "--format", "stylish", first, second]
     )
     main()  # must read, parse and print the diff
     captured = capsys.readouterr()
-    assert captured.out == EXPECTED_DIFF + "\n"
+    assert captured.out == read_expected("expected_diff.txt")
     assert captured.err == ""
 
 
 def test_format_short_flag_is_accepted(monkeypatch, capsys):
-    first = str(FIXTURES_DIR / "file1.json")
-    second = str(FIXTURES_DIR / "file2.json")
+    first = str(TEST_DATA_DIR / "file1.json")
+    second = str(TEST_DATA_DIR / "file2.json")
     monkeypatch.setattr(
         sys, "argv", ["gendiff", "-f", "plain", first, second]
     )
     main()
     captured = capsys.readouterr()
-    assert captured.out == EXPECTED_DIFF + "\n"
+    assert captured.out == read_expected("expected_diff.txt")
     assert captured.err == ""
 
 
@@ -151,31 +126,37 @@ def test_unknown_option_fails_with_usage_error(monkeypatch, capsys):
     ],
 )
 def test_read_json_parses_config(fixture_name, expected):
-    assert read_json(str(FIXTURES_DIR / fixture_name)) == expected
+    assert read_json(str(TEST_DATA_DIR / fixture_name)) == expected
 
 
 def test_generate_diff_flat_files():
-    first = str(FIXTURES_DIR / "file1.json")
-    second = str(FIXTURES_DIR / "file2.json")
-    assert generate_diff(first, second) == EXPECTED_DIFF
+    first = str(TEST_DATA_DIR / "file1.json")
+    second = str(TEST_DATA_DIR / "file2.json")
+    assert generate_diff(first, second) + "\n" == read_expected(
+        "expected_diff.txt"
+    )
 
 
 def test_generate_diff_swapped_files():
-    first = str(FIXTURES_DIR / "file2.json")
-    second = str(FIXTURES_DIR / "file1.json")
-    assert generate_diff(first, second) == EXPECTED_DIFF_SWAPPED
+    first = str(TEST_DATA_DIR / "file2.json")
+    second = str(TEST_DATA_DIR / "file1.json")
+    assert generate_diff(first, second) + "\n" == read_expected(
+        "expected_diff_swapped.txt"
+    )
 
 
 def test_generate_diff_identical_files():
-    path = str(FIXTURES_DIR / "file1.json")
-    assert generate_diff(path, path) == EXPECTED_DIFF_SAME
+    path = str(TEST_DATA_DIR / "file1.json")
+    assert generate_diff(path, path) + "\n" == read_expected(
+        "expected_diff_same.txt"
+    )
 
 
 def test_main_fails_loud_on_missing_file(monkeypatch):
     # course contract: files are assumed present, so a missing file must
     # crash loudly instead of being silently skipped
-    missing = str(FIXTURES_DIR / "missing.json")
-    second = str(FIXTURES_DIR / "file2.json")
+    missing = str(TEST_DATA_DIR / "missing.json")
+    second = str(TEST_DATA_DIR / "file2.json")
     monkeypatch.setattr(sys, "argv", ["gendiff", missing, second])
     with pytest.raises(FileNotFoundError):
         main()

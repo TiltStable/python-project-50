@@ -24,8 +24,10 @@ def build_diff_lines(first: dict, second: dict) -> list[str]:
         elif first[key] == second[key]:
             lines.append(f"    {key}: {to_str(first[key])}")
         else:
-            lines.append(f"  - {key}: {to_str(first[key])}")
-            lines.append(f"  + {key}: {to_str(second[key])}")
+            lines.extend([
+                f"  - {key}: {to_str(first[key])}",
+                f"  + {key}: {to_str(second[key])}",
+            ])
     return lines
 
 
