@@ -102,8 +102,7 @@ def test_format_long_flag_is_accepted(monkeypatch, capsys):
 def test_format_short_flag_is_accepted(monkeypatch, capsys):
     first = str(TEST_DATA_DIR / "file1.json")
     second = str(TEST_DATA_DIR / "file2.json")
-    # -f reaches the formatter dispatcher; "plain" arrives in a later
-    # course step, until then stylish is the only registered format
+    # -f reaches the formatter dispatcher and selects the output format
     monkeypatch.setattr(
         sys, "argv", ["gendiff", "-f", "stylish", first, second]
     )
@@ -193,6 +192,40 @@ def test_generate_diff_accepts_format_name_kwarg():
     )
 
 
+def test_generate_diff_plain_json():
+    first = str(TEST_DATA_DIR / "file1.json")
+    second = str(TEST_DATA_DIR / "file2.json")
+    # positional third argument, as shown in the course library example
+    assert generate_diff(first, second, "plain") + "\n" == read_expected(
+        "expected_plain_diff.txt"
+    )
+
+
+def test_generate_diff_plain_yaml():
+    first = str(TEST_DATA_DIR / "file1.yml")
+    second = str(TEST_DATA_DIR / "file2.yml")
+    assert generate_diff(first, second, format_name="plain") + "\n" == (
+        read_expected("expected_plain_diff.txt")
+    )
+
+
+def test_generate_diff_plain_identical_files_is_empty():
+    path = str(TEST_DATA_DIR / "file1.json")
+    assert generate_diff(path, path, "plain") == ""
+
+
+def test_main_prints_plain_format(monkeypatch, capsys):
+    first = str(TEST_DATA_DIR / "file1.json")
+    second = str(TEST_DATA_DIR / "file2.json")
+    monkeypatch.setattr(
+        sys, "argv", ["gendiff", "--format", "plain", first, second]
+    )
+    main()
+    captured = capsys.readouterr()
+    assert captured.out == read_expected("expected_plain_diff.txt")
+    assert captured.err == ""
+
+
 # The flat internal representation pins the diff_builder contract on
 # non-nested data: sorted keys, four node types, no markers or indentation
 # (that is the formatter's job).
@@ -259,6 +292,14 @@ def test_format_diff_unknown_format_fails_loud():
     diff = build_diff(FILE1_DATA, FILE2_DATA)
     with pytest.raises(ValueError):
         format_diff(diff, "nope")
+
+
+def test_format_diff_plain_number_values():
+    # course rule: numbers render bare, without quotes
+    diff = build_diff({"a": 1}, {"a": 2})
+    assert format_diff(diff, "plain") == (
+        "Property 'a' was updated. From 1 to 2"
+    )
 
 
 def test_main_fails_loud_on_unknown_format(monkeypatch):
