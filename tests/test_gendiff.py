@@ -1,5 +1,7 @@
+import json
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -214,6 +216,125 @@ def test_generate_diff_plain_identical_files_is_empty():
     assert generate_diff(path, path, "plain") == ""
 
 
+def test_generate_diff_json_format_json_input():
+    first = str(TEST_DATA_DIR / "file1.json")
+    second = str(TEST_DATA_DIR / "file2.json")
+    assert json.loads(generate_diff(first, second, "json")) == (
+        EXPECTED_JSON_TREE
+    )
+
+
+def test_generate_diff_json_format_yaml_input():
+    first = str(TEST_DATA_DIR / "file1.yml")
+    second = str(TEST_DATA_DIR / "file2.yml")
+    assert json.loads(generate_diff(first, second, "json")) == (
+        EXPECTED_JSON_TREE
+    )
+
+
+@pytest.mark.parametrize(
+    "extension, format_name",
+    [
+        ("json", "stylish"),
+        ("json", "plain"),
+        ("json", "json"),
+        ("json", None),
+        ("yml", "stylish"),
+        ("yml", "plain"),
+        ("yml", "json"),
+        ("yml", None),
+    ],
+)
+def test_generate_diff_format_matrix(extension, format_name):
+    # course coverage requirement: both input formats, all three output
+    # formats, and the call without a format name
+    first = str(TEST_DATA_DIR / f"file1.{extension}")
+    second = str(TEST_DATA_DIR / f"file2.{extension}")
+    if format_name is None:
+        result = generate_diff(first, second)
+    else:
+        result = generate_diff(first, second, format_name)
+    assert isinstance(result, str)
+    assert result != ""
+
+
+# The json formatter serializes the internal representation as is, so the
+# parsed output must equal the builder's tree. Pinned here as an
+# independent literal (same style as EXPECTED_NODES).
+EXPECTED_JSON_TREE = [
+    {
+        "key": "common",
+        "type": "nested",
+        "children": [
+            {"key": "follow", "type": "added", "value": False},
+            {"key": "setting1", "type": "unchanged", "value": "Value 1"},
+            {"key": "setting2", "type": "removed", "value": 200},
+            {
+                "key": "setting3",
+                "type": "changed",
+                "old_value": True,
+                "new_value": None,
+            },
+            {"key": "setting4", "type": "added", "value": "blah blah"},
+            {
+                "key": "setting5",
+                "type": "added",
+                "value": {"key5": "value5"},
+            },
+            {
+                "key": "setting6",
+                "type": "nested",
+                "children": [
+                    {
+                        "key": "doge",
+                        "type": "nested",
+                        "children": [
+                            {
+                                "key": "wow",
+                                "type": "changed",
+                                "old_value": "",
+                                "new_value": "so much",
+                            }
+                        ],
+                    },
+                    {"key": "key", "type": "unchanged", "value": "value"},
+                    {"key": "ops", "type": "added", "value": "vops"},
+                ],
+            },
+        ],
+    },
+    {
+        "key": "group1",
+        "type": "nested",
+        "children": [
+            {
+                "key": "baz",
+                "type": "changed",
+                "old_value": "bas",
+                "new_value": "bars",
+            },
+            {"key": "foo", "type": "unchanged", "value": "bar"},
+            {
+                "key": "nest",
+                "type": "changed",
+                "old_value": {"key": "value"},
+                "new_value": "str",
+            },
+        ],
+    },
+    {
+        "key": "group2",
+        "type": "removed",
+        "value": {"abc": 12345, "deep": {"id": 45}},
+    },
+    {
+        "key": "group3",
+        "type": "added",
+        "value": {"deep": {"id": {"number": 45}}, "fee": 100500},
+    },
+]
+
+
 def test_main_prints_plain_format(monkeypatch, capsys):
     first = str(TEST_DATA_DIR / "file1.json")
     second = str(TEST_DATA_DIR / "file2.json")
@@ -292,6 +413,28 @@ def test_format_diff_unknown_format_fails_loud():
     diff = build_diff(FILE1_DATA, FILE2_DATA)
     with pytest.raises(ValueError):
         format_diff(diff, "nope")
+
+
+def test_format_diff_json_non_json_type_falls_back_to_str():
+    # yaml dates survive into the representation as datetime.date; the
+    # json formatter renders them via str(), like the other formatters do
+    diff = build_diff({"due": date(2026, 1, 15)}, {"due": "later"})
+    assert json.loads(format_diff(diff, "json")) == [
+        {
+            "key": "due",
+            "type": "changed",
+            "old_value": "2026-01-15",
+            "new_value": "later",
+        }
+    ]
+
+
+def test_format_diff_json_nan_fails_loud():
+    # nan/inf would serialize into NaN/Infinity tokens that are not valid
+    # JSON, so the formatter raises instead of emitting them
+    diff = build_diff({"a": float("nan")}, {"a": 1})
+    with pytest.raises(ValueError):
+        format_diff(diff, "json")
 
 
 def test_format_diff_plain_number_values():

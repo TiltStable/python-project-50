@@ -1,9 +1,11 @@
+from gendiff.formatters.json_format import json_format
 from gendiff.formatters.plain import plain
 from gendiff.formatters.stylish import stylish
 
 FORMATTERS = {
     "stylish": stylish,
     "plain": plain,
+    "json": json_format,
 }
 
 
